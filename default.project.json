@@ -1,0 +1,12 @@
+{
+  "name": "Atlas",
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "Atlas": {
+        "$path": "src/Atlas"
+      }
+    }
+  }
+}
