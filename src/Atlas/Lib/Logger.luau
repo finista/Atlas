@@ -98,6 +98,10 @@ end
     @param level LogLevel -- Threshold shared across all loggers
 ]=]
 function Logger.setGlobalLevel(_: LoggerType, level: LogLevel)
+	if not levels[level] then
+		error(`{level} is not a valid log level.`)
+	end
+
 	globalLevel = level
 	for _, logger in pairs(registry) do
 		logger.level = level

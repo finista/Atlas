@@ -35,7 +35,7 @@ export type AtlasType = typeof(setmetatable(
 ]=]
 function Atlas._loadModule(_: AtlasType, module: ModuleScript): any?
 	logger:debug("Processing ModuleScript %s", module.Name)
-	local result = logger:wrap(`Load module {module.Name}`, function()
+	local _, result = logger:wrap(`Load module {module.Name}`, function()
 		return require(module) :: any?
 	end)
 
@@ -52,7 +52,6 @@ function Atlas._validateModule(_: AtlasType, module: any?): (boolean, string?)
 
 	local fields = {
 		Compile = "function",
-		Get = "function",
 		OnStart = "function",
 		OnStop = "function",
 		OnFail = "function",
@@ -63,7 +62,7 @@ function Atlas._validateModule(_: AtlasType, module: any?): (boolean, string?)
 	end
 
 	if typeof(module) ~= "table" then
-		return false, "Module is not a table."
+		return false, `Module is not a table. (Got {typeof(module)})`
 	end
 
 	for name, type in pairs(fields) do
@@ -235,7 +234,7 @@ function Atlas.registerServicesIn(self: AtlasType, container: Instance, checkDes
 	logger:info("Loading all modules in %s", container.Name)
 
 	if checkDescendants == nil then
-		logger:debug("Check descendants: %s", checkDescendants)
+		logger:debug("Check descendants: %s", if checkDescendants then "true" else "false")
 		checkDescendants = true
 	end
 
@@ -296,7 +295,7 @@ function Atlas.compileService(self: AtlasType, serviceName: string): boolean
 	end
 
 	service.state = "loading"
-	service.startTime = tick()
+	service.startTime = os.clock()
 
 	local loadTimeWatchdogThread = task.delay(self.maxLoadTime, function()
 		if service.state == ("loading") and not service.warnedSlow then
@@ -379,25 +378,45 @@ function Atlas.compileRegistered(self: AtlasType)
 	end
 
 	logger:info("Finished compiling services")
+	self.phase = "Boot"
+end
 
-	for name, service in pairs(self._services) do
-		if service.state == "ready" then
-			task.defer(function()
-				local success = logger:wrap(`{name}:OnStart()`, function()
-					if service.funcs then
-						logger:debug("Starting service %s", name)
+function Atlas.startServices(self: AtlasType)
+	logger:info("Starting services")
+
+	local batches = self:_getBatches()
+	for i, batch in ipairs(batches) do
+		logger:debug("Starting batch %d", i)
+
+		local remaining = #batch
+		local finished = Instance.new("BindableEvent")
+
+		for _, name in ipairs(batch) do
+			local service = self._services[name]
+			if service and service.state == "ready" then
+				task.defer(function()
+					local ok = logger:wrap(`{name}:OnStart()`, function()
 						service.funcs:OnStart()
+						return true
+					end)
+
+					if not ok then
+						logger:error("Service %s failed during OnStart", name)
+						service.state = "failed"
 					end
-	
-					return true
+
+					remaining -= 1
+					if remaining <= 0 then
+						finished:Fire()
+					end
 				end)
-	
-				if not success then
-					logger:warn("Failed to start service %s", name)
-					service.state = "failed"
-				end
-			end)
+			else
+				remaining -= 1
+			end
 		end
+
+		finished.Event:Wait()
+		finished:Destroy()
 	end
 
 	self.phase = "Running"
@@ -514,6 +533,8 @@ function Atlas.New(config: types.AtlasConfig): AtlasType
 		logger:warn("Tried calling Atlas.New() while an instance already exists, try using Atlas.Get() instead")
 		return instance
 	end
+
+	config = config or {} :: types.AtlasConfig
 
 	local self = setmetatable({}, Atlas) :: AtlasType
 
