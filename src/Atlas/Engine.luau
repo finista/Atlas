@@ -173,7 +173,9 @@ end
 
 --[=[
 	Runs service compilation through task.defer
-	
+	@param serviceName string -- Name of the service
+	@param callback (string, boolean) -> () -- Callback service name + did succeed
+	@return
 ]=]
 function Atlas._compileServiceAsync(self: AtlasType, serviceName: string, callback: (string, boolean) -> ()): ()
 	task.defer(function()
@@ -408,7 +410,7 @@ end
     @param cascade boolean? -- Should the service also shut down its dependencies
     @return ()
 ]=]
-function Atlas.StopService(self: AtlasType, name: string, cascade: boolean?)
+function Atlas.stopService(self: AtlasType, name: string, cascade: boolean?)
 	local service = self._services[name]
 	if not service then
 		logger:error("Service %s doesn't exist", name)
@@ -448,7 +450,7 @@ function Atlas.StopService(self: AtlasType, name: string, cascade: boolean?)
 			if table.find(deps, name) and svc.state == "ready" then
 				logger:debug("Stopping dependent service %s because it depends on %s", dependentName, name)
 				task.defer(function()
-					self:StopService(dependentName, true)
+					self:stopService(dependentName, true)
 				end)
 			end
 		end
@@ -487,6 +489,19 @@ function Atlas.waitForService(self: AtlasType, name: string, timeout: number?): 
 	end
 
 	return service.funcs
+end
+
+--[=[
+	A non blocking service accessor
+	@param name string -- Name of the service
+	@returns ServiceModule? -- Service (nil if not ready or doesn't exist)
+]=]
+function Atlas.tryGetService(self, name): types.ServiceModule?
+	local service = self._services[name]
+	if service and service.state == "ready" then
+		return service.funcs
+	end
+	return nil
 end
 
 --[=[
