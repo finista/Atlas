@@ -127,10 +127,11 @@ function network.BindInstance(instance: any, callback: Callback, environment: En
 	local instanceType = instance.ClassName :: string
 
 	-- Dispatch table mapping instance types to their binding logic
-	local binders: { [string]: (Instance, Callback, EnvironmentType) -> () } = {
+	local binders: { [string]: (Instance, Callback, EnvironmentType) -> (any) } = {
 		BindableFunction = function(inst, cb)
 			assert(not (inst :: BindableFunction).OnInvoke, "BindableFunction can only have one connection.");
 			(inst :: BindableFunction).OnInvoke = cb
+			return nil
 		end,
 		BindableEvent = function(inst, cb)
 			return (inst :: BindableEvent).Event:Connect(cb)
@@ -155,6 +156,7 @@ function network.BindInstance(instance: any, callback: Callback, environment: En
 			else
 				(inst :: RemoteFunction).OnServerInvoke = cb
 			end
+			return nil
 		end,
 	}
 

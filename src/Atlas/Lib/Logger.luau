@@ -45,17 +45,25 @@ local function defaultSink(level: LogLevel, msg: string, context: { [string]: an
 end
 table.insert(sinks, defaultSink)
 
-export type LoggerType = typeof(setmetatable({} :: {
-	name: string,
-	level: LogLevel,
-}, {} :: typeof(Logger)))
+export type LoggerType = typeof(setmetatable(
+	{} :: {
+		name: string,
+		level: LogLevel,
+	},
+	{} :: typeof(Logger)
+))
 
 --[=[
     Creates or fetches a logger instance for the provided name.
     @param name string -- Unique identifier for the logger instance
     @return LoggerType
 ]=]
-function Logger:For(name: string): LoggerType
+function Logger:For(name: string?): LoggerType
+	if not name then
+		name = debug.info(2, "s")
+	end
+	assert(name, "")
+
 	if registry[name] then
 		return registry[name]
 	end
@@ -215,15 +223,15 @@ end
     Wraps a function call and logs failures.
     @param label string -- Description of the wrapped operation
     @param fn () -> any? -- Callback to execute
-    @return any? -- Callback result or nil when it errors
+    @return (boolean, any) -- (true, any) when succeeds and (false, string) when fails
 ]=]
-function Logger.wrap(self: LoggerType, label: string, fn: () -> any?): any
+function Logger.wrap(self: LoggerType, label: string, fn: () -> any?): (boolean, any)
 	local ok, result = pcall(fn)
 	if not ok then
 		self:error("%s failed: %s", label, result)
-		return nil
+		return false, result
 	end
-	return result
+	return true, result
 end
 
 --[=[
