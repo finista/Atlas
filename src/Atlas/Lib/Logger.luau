@@ -4,6 +4,8 @@
     A utility module used for better logging and log formatting
 ]]
 
+local utils = require(script.Parent.Parent.Utils)
+
 local Logger = {}
 Logger.__index = Logger
 
@@ -29,7 +31,7 @@ local function formatContext(ctx: { [string]: any }?): string
 	end
 	local parts = {}
 	for k, v in pairs(ctx) do
-		table.insert(parts, string.format("%s=%s", tostring(k), tostring(v)))
+		table.insert(parts, string.format("%s=%s", tostring(k), utils.serializeImpl(v)))
 	end
 	return " | " .. table.concat(parts, " ")
 end

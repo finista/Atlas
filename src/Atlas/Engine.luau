@@ -174,13 +174,45 @@ end
 	Runs service compilation through task.defer
 	@param serviceName string -- Name of the service
 	@param callback (string, boolean) -> () -- Callback service name + did succeed
-	@return
+	@return ()
 ]=]
-function Atlas._compileServiceAsync(self: AtlasType, serviceName: string, callback: (string, boolean) -> ()): ()
+function Atlas._compileServiceAsync(self: AtlasType, serviceName: string, callback: (string, boolean) -> ())
 	task.defer(function()
 		local ok = self:compileService(serviceName)
 		callback(serviceName, ok)
 	end)
+end
+
+--[=[
+	Upadates current phase for Atlas and sends out a state network signal
+	@param phase AtlasPhase -- Phase
+	@return ()
+]=]
+function Atlas._setPhase(self: AtlasType, phase: types.AtlasPhase)
+	local phases = { "Boot", "Loading", "Running", "Stopping", "Stopped" }
+	if not table.find(phases, phase) then
+		logger:error("%s is not a valid Atlas phase", phase)
+	end
+
+	self.phase = phase
+	network:DispatchNetwork(constants.STATE_NETWORK, phase)
+end
+
+--[=[
+	Sends out a load state signal
+	@param type string -- Type of the signal (eg "compilation" or "starting")
+	@param current number -- Current position
+	@param total number -- Total amount of positions
+	@param ... any -- Meta (Custom values not bound to signal type)
+	@return ()
+]=]
+function Atlas._sendLoadStateSignal(_: AtlasType, type: string, current: number, total: number, ...)
+	network:DispatchNetwork(constants.LOAD_STATE_NETWORK, {
+		type = type,
+		current = current,
+		total = total,
+		meta = {...}
+	})
 end
 
 --[=[
@@ -342,9 +374,13 @@ end
 ]=]
 function Atlas.compileRegistered(self: AtlasType)
 	logger:info("Begin service compilation")
-	self.phase = "Loading"
+	self:_setPhase("Loading")
 
 	local batches = self:_getBatches()
+
+	local total = utils.countKeys(self._services)
+	local current = 0
+
 	for i, batch in pairs(batches) do
 		logger:debug("Compiling batch %d", i)
 
@@ -353,12 +389,16 @@ function Atlas.compileRegistered(self: AtlasType)
 
         local finishedEvent = Instance.new("BindableEvent")
 
-		local function onServiceDone(_, ok: boolean)
+		local function onServiceDone(service: string, ok: boolean)
 			if not ok then
 				failedInBatch = true
 			end
 
 			remaining -= 1
+			current += 1
+
+			self:_sendLoadStateSignal("compilation", current, total, service)
+
 			if remaining <= 0 then
 				finishedEvent:Fire()
 			end
@@ -378,13 +418,17 @@ function Atlas.compileRegistered(self: AtlasType)
 	end
 
 	logger:info("Finished compiling services")
-	self.phase = "Boot"
+	self:_setPhase("Boot")
 end
 
 function Atlas.startServices(self: AtlasType)
 	logger:info("Starting services")
 
 	local batches = self:_getBatches()
+
+	local total = utils.countKeys(self._services)
+	local current = 0
+
 	for i, batch in ipairs(batches) do
 		logger:debug("Starting batch %d", i)
 
@@ -406,6 +450,10 @@ function Atlas.startServices(self: AtlasType)
 					end
 
 					remaining -= 1
+					current += 1
+
+					self:_sendLoadStateSignal("startup", current, total, name)
+
 					if remaining <= 0 then
 						finished:Fire()
 					end
@@ -419,7 +467,7 @@ function Atlas.startServices(self: AtlasType)
 		finished:Destroy()
 	end
 
-	self.phase = "Running"
+	self:_setPhase("Running")
 	logger:info("Started services")
 end
 
@@ -441,7 +489,7 @@ function Atlas.stopService(self: AtlasType, name: string, cascade: boolean?)
 		return
 	end
 
-	self.phase = "Stopping"
+	self:_setPhase("Stopping")
 
 	local success = logger:time(`{name}:Stop()`, function()
 		return logger:wrap("", function()
@@ -461,7 +509,7 @@ function Atlas.stopService(self: AtlasType, name: string, cascade: boolean?)
 	service.state = "stopped"
 	logger:info("Stopped service %s", name)
 
-	self.phase = "Running"
+	self:_setPhase("Running")
 
 	if cascade then
 		for dependentName, svc in pairs(self._services) do
@@ -543,15 +591,18 @@ function Atlas.New(config: types.AtlasConfig): AtlasType
 		self.side = "Studio"
 	end
 
-	self.phase = "Boot"
+	self.phase = "Stopped"
 	self.env = (config.environment or "dev") :: types.Environment
 	self.svcTag = config.serviceTag or "Service"
 	self.maxLoadTime = config.maxLoadTime or 1
 
 	self._services = {}
 
+	network:RegisterNetwork("bindableEvent", constants.STATE_NETWORK)
+	network:RegisterNetwork("bindableEvent", constants.LOAD_STATE_NETWORK)
+	
 	logger:info("Running Atlas | %s | Branch: %s | Environment: %s", constants.VERSION, self.env, self.side)
-
+	
 	instance = self
 	return self
 end

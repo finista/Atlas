@@ -1,4 +1,4 @@
-export type AtlasPhase = "Boot" | "Loading" | "Running" | "Stopping"
+export type AtlasPhase = "Boot" | "Loading" | "Running" | "Stopping" | "Stopped"
 export type ServiceState = "registered" | "loading" | "ready" | "failed" | "stopped"
 export type Environment = "dev" | "prod"
 export type Side = "Client" | "Server" | "Studio"
