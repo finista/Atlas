@@ -420,6 +420,10 @@ function Atlas.compileRegistered(self: AtlasType)
 	self:_setPhase("Boot")
 end
 
+--[=[
+	Starts all registered services with batching
+	@return ()
+]=]
 function Atlas.startServices(self: AtlasType)
 	logger:info("Starting services")
 
@@ -451,6 +455,7 @@ function Atlas.startServices(self: AtlasType)
 					remaining -= 1
 					current += 1
 
+					service.state = "running"
 					self:_sendLoadStateSignal("startup", current, total, name)
 
 					if remaining <= 0 then

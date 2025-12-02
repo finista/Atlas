@@ -4,6 +4,10 @@ local logger = require(script.Parent.Parent.Parent.Parent.Logger):For()
 
 local pagesFolder = script.Parent:WaitForChild("Pages")
 
+local SIZE_TRANSITION_TIME = .3
+local PAGE_TRANSITION_TIME = .3
+local MENU_TRANSITION_TIME = .2
+
 local Page = {}
 Page.__index = Page
 
@@ -16,7 +20,6 @@ export type PageFuncs = {
 export type PageType = typeof(setmetatable(
 	{} :: {
 		pageFrame: CanvasGroup,
-		transition: Frame,
 		pages: Frame,
         defaultPage: string,
 		currentPage: string,
@@ -44,7 +47,7 @@ function Page.SetPage(self: PageType, name: string?, ignoreDebounce: boolean?)
 		return
 	end
 
-	if self.db and not ignoreDebounce then
+	if self.db and ignoreDebounce ~= true then
 		logger:debug("Dropping :SetPage() because debounce is active and ignoreDebounce is not true.")
 		return
 	end
@@ -52,35 +55,38 @@ function Page.SetPage(self: PageType, name: string?, ignoreDebounce: boolean?)
 	logger:debug("Transitioning to page %s", name)
 	self.db = true
 
-	tweenModule.TweenProperty(self.transition, "BackgroundTransparency", 0, { Duration = 0.1 })
-	task.wait(0.1)
-
 	if self.currentPage ~= "" then
+		local currentPage = self.pages:WaitForChild(self.currentPage) :: Frame
 		logger:wrap(`Page {self.currentPage} .onClose()`, function()
-			self.loadedPages[self.currentPage].onClose(self.pages:WaitForChild(self.currentPage) :: Frame, self)
+			self.loadedPages[self.currentPage].onClose(currentPage, self)
 			return true
 		end);
-		(self.pages:WaitForChild(self.currentPage) :: Frame).Visible = false
+
+		tweenModule.TweenProperty(currentPage, "Position", UDim2.fromOffset(-currentPage.Size.X.Offset, 0), { Duration = PAGE_TRANSITION_TIME })
+		task.delay(PAGE_TRANSITION_TIME, function()
+			currentPage.Visible = false
+		end)
 	end
 
+	self.currentPage = name
+	
+	page.Position = UDim2.fromScale(1, 0)
 	page.Visible = true
+
 	logger:wrap(`Page {name} .onOpen()`, function()
 		self.loadedPages[name].onOpen(page, self)
 		return true
 	end)
-
-	self.currentPage = name
+	tweenModule.TweenProperty(page, "Position", UDim2.fromScale(0, 0), { Duration = PAGE_TRANSITION_TIME })
 
 	tweenModule.TweenProperty(
 		self.pageFrame,
 		"Size",
 		page.Size,
-		{ Duration = 0.2, EasingStyle = Enum.EasingStyle.Cubic }
+		{ Duration = SIZE_TRANSITION_TIME, EasingStyle = Enum.EasingStyle.Cubic }
 	)
 
-	tweenModule.TweenProperty(self.transition, "BackgroundTransparency", 1, { Duration = 0.1 })
-	task.wait(0.8)
-
+	task.wait(math.max(PAGE_TRANSITION_TIME, SIZE_TRANSITION_TIME) + .1)
 	self.db = false
 end
 
@@ -113,11 +119,16 @@ function Page.LoadPages(self: PageType)
 end
 
 function Page.ToggleHidden(self: PageType, isHidden: boolean)
-	if self.isHidden == isHidden then
+	if self.db or self.isHidden == isHidden then
 		return
 	end
 
+	self.db = true
 	self.isHidden = isHidden
+
+	if not isHidden then
+		self.pageFrame.Visible = true
+	end
 
 	local target = if isHidden then 1 else 0
 	tweenModule.TweenMany({
@@ -131,14 +142,20 @@ function Page.ToggleHidden(self: PageType, isHidden: boolean)
 			Property = "Transparency",
 			TargetValue = target,
 		},
-	}, { Duration = 0.1 })
+	}, { Duration = MENU_TRANSITION_TIME })
+
+	task.wait(MENU_TRANSITION_TIME)
+
+	self.db = false
+	if isHidden then
+		self.pageFrame.Visible = false
+	end
 end
 
 function Page.New(pageFrame: CanvasGroup, defaultPage: string): PageType
 	local self = setmetatable({}, Page) :: PageType
 
 	self.pageFrame = pageFrame
-	self.transition = self.pageFrame:WaitForChild("_Transition") :: Frame
 	self.pages = self.pageFrame:WaitForChild("Pages") :: Frame
 
     self.defaultPage = defaultPage
