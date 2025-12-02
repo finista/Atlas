@@ -9,5 +9,5 @@ return {
 	Constants = require(script:WaitForChild("Constants")),
 	Networking = require(lib:WaitForChild("Network")),
 	Logging = require(lib:WaitForChild("Logger")),
-	Schema = require(lib:WaitForChild("Schema"))
+	Lib = lib
 }

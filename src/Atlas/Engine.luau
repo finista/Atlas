@@ -5,7 +5,6 @@ local collectionService = game:GetService("CollectionService")
 local lib = script.Parent:WaitForChild("Lib")
 local logger = require(lib:WaitForChild("Logger")):For("Atlas")
 local network = require(lib:WaitForChild("Network")).New()
-local schema = require(lib:WaitForChild("Schema"))
 
 local utils = require(script.Parent:WaitForChild("Utils"))
 local constants = require(script.Parent:WaitForChild("Constants"))
@@ -620,9 +619,5 @@ function Atlas.Get(): AtlasType?
 
 	return instance
 end
-
-Atlas.Network = network
-Atlas.Logger = logger
-Atlas.Schema = schema
 
 return Atlas
