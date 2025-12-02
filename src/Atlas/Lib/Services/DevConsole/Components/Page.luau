@@ -75,7 +75,7 @@ function Page.SetPage(self: PageType, name: string?, ignoreDebounce: boolean?)
 		self.pageFrame,
 		"Size",
 		page.Size,
-		{ Duration = 0.8, EasingStyle = Enum.EasingStyle.Cubic }
+		{ Duration = 0.2, EasingStyle = Enum.EasingStyle.Cubic }
 	)
 
 	tweenModule.TweenProperty(self.transition, "BackgroundTransparency", 1, { Duration = 0.1 })
@@ -131,7 +131,7 @@ function Page.ToggleHidden(self: PageType, isHidden: boolean)
 			Property = "Transparency",
 			TargetValue = target,
 		},
-	}, { Duration = 0.2 })
+	}, { Duration = 0.1 })
 end
 
 function Page.New(pageFrame: CanvasGroup, defaultPage: string): PageType
