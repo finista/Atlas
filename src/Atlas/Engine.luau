@@ -51,8 +51,8 @@ function Atlas._validateModule(_: AtlasType, module: any?): (boolean, string?)
 
 	local fields = {
 		Compile = "function",
-		OnStart = "function",
-		OnStop = "function",
+		Start = "function",
+		Stop = "function",
 		OnFail = "function",
 	}
 
@@ -210,8 +210,40 @@ function Atlas._sendLoadStateSignal(_: AtlasType, type: string, current: number,
 		type = type,
 		current = current,
 		total = total,
-		meta = {...}
+		meta = { ... },
 	})
+end
+
+--[=[
+	Creates a simple compilation context for the given service
+	@param serviceName string -- Name of the service
+	@return types.ServiceCompileContext
+]=]
+function Atlas._createCompilationContext(self: AtlasType, serviceName: string): types.ServiceCompileContext
+	return {
+		atlas = self,
+		serviceName = serviceName,
+
+		side = self.side,
+		env = self.env,
+
+		startTime = os.clock(),
+		logger = logger:For(serviceName),
+		network = network,
+
+		getService = function(name: string)
+			local svc = self._services[name]
+			if svc and svc.state == "ready" then
+				return svc.funcs
+			end
+			return nil
+		end,
+
+		hasService = function(name: string)
+			local svc = self._services[name]
+			return svc ~= nil and svc.state == "ready"
+		end,
+	}
 end
 
 --[=[
@@ -242,7 +274,7 @@ function Atlas.registerService(self: AtlasType, serviceName: string, service: an
 end
 
 --[=[
-    Loads the given service module
+    Loads and registers the given service module
     @param module ModuleScript -- Service module
     @return ()
 ]=]
@@ -329,7 +361,7 @@ function Atlas.compileService(self: AtlasType, serviceName: string): boolean
 	service.startTime = os.clock()
 
 	local loadTimeWatchdogThread = task.delay(self.maxLoadTime, function()
-		if service.state == ("loading") and not service.warnedSlow then
+		if service.state == ("loading" :: types.ServiceState) and not service.warnedSlow then
 			service.warnedSlow = true
 			local elapsed = os.clock() - (service.startTime or 1)
 			logger:warn(
@@ -341,30 +373,51 @@ function Atlas.compileService(self: AtlasType, serviceName: string): boolean
 		end
 	end)
 
-	local loaded = logger:wrap("", function()
+	local success, compiled = logger:wrap(`{serviceName}.Compile()`, function()
+		local context = self:_createCompilationContext(serviceName)
 		logger:debug("Calling .Compile method of service %s", serviceName)
-		service.funcs.Compile()
-		return true
+		return service.funcs.Compile(context)
 	end)
 
-	service.state = if loaded then "ready" else "failed"
+	service.state = if success then "ready" else "failed"
 
-	if not loaded then
-        logger:error("Compile failed for %s", serviceName)
-        service.state = "failed"
+	if not success then
+		logger:error("Compile failed for %s", serviceName)
+		service.state = "failed"
 
-        logger:wrap(`{serviceName}.OnFail()`, function()
-            if service.funcs.OnFail then
-                service.funcs.OnFail()
-            end
+		logger:wrap(`{serviceName}.OnFail()`, function()
+			if service.funcs.OnFail then
+				service.funcs.OnFail()
+			end
 			return nil
-        end)
+		end)
 
-        return false
+		return false
 	end
 
+	if compiled == nil then
+		logger:error(
+			"Service %s compiled successfully, but didn't return anything. "
+				.. "Please follow the correct service template to prevent issues in the future",
+			serviceName
+		)
+
+		service.state = "failed"
+		return false
+	end
+
+	local valid, error = self:_validateModule(compiled)
+	if not valid then
+		logger:error("Service %s compiled successfully, but gave an invalid return format: %s", serviceName, error)
+
+		service.state = "failed"
+		return false
+	end
+
+	service.funcs = compiled
 	task.cancel(loadTimeWatchdogThread)
-	return loaded ~= nil
+
+	return success
 end
 
 --[=[
@@ -384,9 +437,9 @@ function Atlas.compileRegistered(self: AtlasType)
 		logger:debug("Compiling batch %d", i)
 
 		local remaining = #batch
-        local failedInBatch = false
+		local failedInBatch = false
 
-        local finishedEvent = Instance.new("BindableEvent")
+		local finishedEvent = Instance.new("BindableEvent")
 
 		local function onServiceDone(service: string, ok: boolean)
 			if not ok then
@@ -421,6 +474,40 @@ function Atlas.compileRegistered(self: AtlasType)
 end
 
 --[=[
+	Starts a service with the given name
+	@param serviceName string -- Name of the service to start
+	@return boolean
+]=]
+function Atlas.startService(self: AtlasType, serviceName: string)
+	local service = self._services[serviceName]
+	if not service then
+		logger:warn("Service %s doesn't exist", serviceName)
+		return false
+	end
+
+	if service.state ~= "ready" and service.state ~= "stopped" then
+		logger:warn("Service %s is not ready for startup (%s)", serviceName, service.state)
+		return false
+	end
+
+	service.state = "starting"
+
+	local ok = logger:wrap(`{serviceName}:Start()`, function()
+		service.funcs:Start()
+		return true
+	end)
+
+	if not ok then
+		logger:warn("Failed to start service %s", serviceName)
+		service.state = "failed"
+		return false
+	end
+
+	service.state = "running"
+	return true
+end
+
+--[=[
 	Starts all registered services with batching
 	@return ()
 ]=]
@@ -439,36 +526,24 @@ function Atlas.startServices(self: AtlasType)
 		local finished = Instance.new("BindableEvent")
 
 		for _, name in ipairs(batch) do
-			local service = self._services[name]
-			if service and service.state == "ready" then
-				task.defer(function()
-					local ok = logger:wrap(`{name}:OnStart()`, function()
-						service.funcs:OnStart()
-						return true
-					end)
+			task.defer(function()
+				self:startService(name)
 
-					if not ok then
-						logger:error("Service %s failed during OnStart", name)
-						service.state = "failed"
-					end
-
-					remaining -= 1
-					current += 1
-
-					service.state = "running"
-					self:_sendLoadStateSignal("startup", current, total, name)
-
-					if remaining <= 0 then
-						finished:Fire()
-					end
-				end)
-			else
 				remaining -= 1
-			end
+				current += 1
+
+				self:_sendLoadStateSignal("startup", current, total, name)
+
+				if remaining <= 0 then
+					finished:Fire()
+				end
+			end)
 		end
 
-		finished.Event:Wait()
-		finished:Destroy()
+		if remaining > 0 then
+			finished.Event:Wait()
+			finished:Destroy()
+		end
 	end
 
 	self:_setPhase("Running")
@@ -488,18 +563,19 @@ function Atlas.stopService(self: AtlasType, name: string, cascade: boolean?)
 		return
 	end
 
-	if service.state ~= "ready" then
+	if service.state ~= "running" then
 		logger:warn("Service %s is not running", name)
 		return
 	end
 
 	self:_setPhase("Stopping")
+	service.state = "stopping"
 
 	local success = logger:time(`{name}:Stop()`, function()
 		return logger:wrap("", function()
-			if service.funcs and service.funcs.OnStop then
+			if service.funcs and service.funcs.Stop then
 				logger:debug("Calling %s:Stop()", name)
-				service.funcs:OnStop()
+				service.funcs:Stop()
 			end
 			return true
 		end)
@@ -507,6 +583,8 @@ function Atlas.stopService(self: AtlasType, name: string, cascade: boolean?)
 
 	if not success then
 		logger:error("Failed to stop service %s", name)
+		service.state = "failed"
+
 		return
 	end
 
@@ -526,6 +604,76 @@ function Atlas.stopService(self: AtlasType, name: string, cascade: boolean?)
 			end
 		end
 	end
+end
+
+--[=[
+	Restarts a service without recompiling
+	@param name string -- Service name
+	@param cascade boolean? -- Restart dependent services
+	@return boolean
+]=]
+function Atlas.restartService(self: AtlasType, name: string, cascade: boolean?): boolean
+	local service = self._services[name]
+	if not service then
+		logger:error("Service %s doesn't exist", name)
+		return false
+	end
+
+	if service.state == "loading" then
+		logger:warn("Service %s is currently loading and cannot be restarted", name)
+		return false
+	end
+
+	logger:info("Restarting service %s", name)
+
+	if service.state == "running" then
+		local ok = logger:wrap(`{name}:restart:stop`, function()
+			self:stopService(name, false)
+			return true
+		end)
+
+		if not ok then
+			logger:error("Failed to stop service %s during restart", name)
+			return false
+		end
+	end
+
+	if service.state ~= "stopped" and service.state ~= "ready" then
+		logger:warn(
+			"Service %s cannot be restarted from state %s",
+			name,
+			service.state
+		)
+		return false
+	end
+
+	local started = logger:wrap(`{name}:restart:start`, function()
+		return self:startService(name)
+	end)
+
+	if not started then
+		logger:error("Failed to restart service %s", name)
+		return false
+	end
+
+	if cascade then
+		for dependentName, svc in pairs(self._services) do
+			local deps: { string } = svc.funcs.Depends or {}
+			if table.find(deps, name) then
+				logger:debug(
+					"Restarting dependent service %s because it depends on %s",
+					dependentName,
+					name
+				)
+				task.defer(function()
+					self:restartService(dependentName, true)
+				end)
+			end
+		end
+	end
+
+	logger:info("Service %s restarted", name)
+	return true
 end
 
 --[=[
@@ -595,6 +743,10 @@ function Atlas.New(config: types.AtlasConfig): AtlasType
 		self.side = "Studio"
 	end
 
+	if config.logLevel ~= nil then
+		logger:setGlobalLevel(config.logLevel)
+	end
+
 	self.phase = "Stopped"
 	self.env = (config.environment or "dev") :: types.Environment
 	self.svcTag = config.serviceTag or "Service"
@@ -604,9 +756,9 @@ function Atlas.New(config: types.AtlasConfig): AtlasType
 
 	network:RegisterNetwork("bindableEvent", constants.STATE_NETWORK)
 	network:RegisterNetwork("bindableEvent", constants.LOAD_STATE_NETWORK)
-	
-	logger:info("Running Atlas | %s | Branch: %s | Environment: %s", constants.VERSION, self.env, self.side)
-	
+
+	logger:log("INFO", `Running Atlas | {constants.VERSION} | Branch: {self.env} | Environment: {self.side}`, nil, true)
+
 	instance = self
 	return self
 end

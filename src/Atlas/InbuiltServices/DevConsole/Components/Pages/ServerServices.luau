@@ -1,0 +1,150 @@
+local TextService = game:GetService("TextService")
+local network = require(script.Parent.Parent.Parent.Parent.Parent.Lib.Network).New()
+
+local button = require(script.Parent.Parent.Primitives.Button)
+local pingTracker = require(script.Parent.Parent.Primitives.PingTracker)
+
+local stateColorMap = {
+	running = Color3.fromRGB(85, 255, 127),
+	ready = Color3.fromRGB(85, 255, 127),
+	failed = Color3.fromRGB(255, 0, 0),
+	starting = Color3.fromRGB(255, 255, 127),
+	loading = Color3.fromRGB(255, 255, 127),
+	registered = Color3.fromRGB(68, 68, 68),
+	stopped = Color3.fromRGB(255, 0, 0),
+	stopping = Color3.fromRGB(255, 255, 127),
+}
+
+local isOpen = false
+local displayedServices: { [string]: {
+	state: string,
+	frame: any,
+} } = {}
+
+local function autosizeX(label: TextLabel, paddingX: number?)
+	paddingX = paddingX or 8
+
+	local textSize =
+		TextService:GetTextSize(label.Text, label.TextSize, label.Font, Vector2.new(math.huge, label.AbsoluteSize.Y))
+
+	label.Size = UDim2.fromOffset(textSize.X + (paddingX or 0) * 2, label.AbsoluteSize.Y)
+end
+
+local function updateServerStats(page)
+	local serverData = network:DispatchNetwork("atlas_dev:get_atlas_data")
+	if not serverData then
+		return
+	end
+
+	page:WaitForChild("ServerUptime").Text =
+		`{serverData.uptime.hours}h {serverData.uptime.minutes}m {serverData.uptime.secs}s`
+	page:WaitForChild("Branch").Text = serverData.branch
+	page:WaitForChild("AtlasPhase").Text = serverData.state
+end
+
+local function updateServices(page)
+	local servicesRoot = page:WaitForChild("Services")
+	local serviceTemplate = servicesRoot:WaitForChild("ServiceTemplate")
+	local serviceList = servicesRoot:WaitForChild("ServiceList")
+	local header = servicesRoot:WaitForChild("Header")
+
+	local payload = network:DispatchNetwork("atlas_dev:get_service_data")
+	if not payload or not payload.services then
+		return
+	end
+
+	local services = payload.services
+	local hasAccess = payload.hasAccess
+
+	local exists = {}
+
+	local function shouldShowActions(state: string): boolean
+		local _states = {
+			stopped = true,
+			running = true,
+		}
+
+		return (_states[state] or false) and hasAccess
+	end
+
+	local function updateFrame(frame, state)
+		frame.ServiceState.Text = state
+		frame.ServiceState.BackgroundColor3 = stateColorMap[state]
+		frame.Actions.Visible = shouldShowActions(state)
+
+		autosizeX(frame.ServiceState, 2)
+	end
+
+	for _, service in pairs(services) do
+		local name = service.name
+		local state = service.state
+
+		exists[name] = true
+		if name == "DevConsole" then
+			continue
+		end
+
+		local data = displayedServices[name]
+		if data then
+			if data.state ~= state then
+				data.state = state
+				updateFrame(data.frame, state)
+			end
+		else
+			local frame = serviceTemplate:Clone()
+			frame.ServiceName.Text = name
+
+			updateFrame(frame, state)
+
+			frame.Visible = true
+			frame.Parent = serviceList
+
+			button.New(frame.Actions.Restart, function()
+				network:DispatchNetwork("atlas_dev:service_action", "restart", name)
+			end)
+
+			button.New(frame.Actions.Stop, function()
+				network:DispatchNetwork("atlas_dev:service_action", "toggle", name)
+			end)
+
+			displayedServices[name] = {
+				state = state,
+				frame = frame,
+			}
+		end
+	end
+
+	for name, data in pairs(displayedServices) do
+		if not exists[name] then
+			data.frame:Destroy()
+			displayedServices[name] = nil
+		end
+	end
+
+	header.Text = `Services ({#services}):`
+end
+
+return {
+	onLoad = function(page, controller)
+		page.Header.CloseBtn.MouseButton1Click:Connect(function()
+			controller:SetPage(nil)
+		end)
+
+		pingTracker(page:WaitForChild("Ping"), page:WaitForChild("PingIcon"))
+	end,
+
+	onOpen = function(page)
+		isOpen = true
+
+		task.spawn(function()
+			while isOpen and task.wait(1) do
+				updateServerStats(page)
+				updateServices(page)
+			end
+		end)
+	end,
+
+	onClose = function()
+		isOpen = false
+	end,
+}

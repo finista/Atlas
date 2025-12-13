@@ -1,6 +1,6 @@
 --!strict
 local tweenModule = require(script.Parent.Parent.TweenModule)
-local logger = require(script.Parent.Parent.Parent.Parent.Logger):For()
+local logger = require(script.Parent.Parent.Parent.Parent.Lib.Logger):For()
 
 local pagesFolder = script.Parent:WaitForChild("Pages")
 

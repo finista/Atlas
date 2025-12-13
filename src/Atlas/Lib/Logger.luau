@@ -116,8 +116,8 @@ end
     @param msg string -- Log message body
     @param context { [string]: any }? -- Optional structured context values
 ]=]
-function Logger._log(self: LoggerType, level: LogLevel, msg: string, context: { [string]: any }?)
-	if levels[level] < levels[self.level] then
+function Logger._log(self: LoggerType, level: LogLevel, msg: string, context: { [string]: any }?, bypassLogLevel: boolean?)
+	if bypassLogLevel ~= true and levels[level] < levels[self.level] then
 		return
 	end
 	local prefix = string.format("[%s]", self.name)
@@ -187,8 +187,8 @@ end
     @param msg string -- Message to emit
     @param context { [string]: any }? -- Optional structured context values
 ]=]
-function Logger.log(self: LoggerType, level: LogLevel, msg: string, context: { [string]: any }?)
-	self:_log(level, msg, context)
+function Logger.log(self: LoggerType, level: LogLevel, msg: string, context: { [string]: any }?, bypassLogLevel: boolean?)
+	self:_log(level, msg, context, bypassLogLevel)
 end
 
 --[=[

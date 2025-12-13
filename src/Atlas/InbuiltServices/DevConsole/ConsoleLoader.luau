@@ -7,5 +7,5 @@ return function(consoleGui: ScreenGui)
     
     require(primitives:WaitForChild("MenuButton")).New(main:WaitForChild("MenuButton"), function()
         pageController:ToggleHidden(not pageController.isHidden)
-    end)
+    end);
 end

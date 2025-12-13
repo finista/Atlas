@@ -1,6 +1,6 @@
 local constants = {}
 
-constants.VERSION = "1.0.0.0"
+constants.VERSION = "v0.0.1.0-a"
 
 constants.STATE_NETWORK = "atlas:state"
 constants.LOAD_STATE_NETWORK = "atlas:load-state"
