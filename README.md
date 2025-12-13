@@ -3,7 +3,7 @@
 Dependency-aware service loader for Roblox experiences. Atlas compiles services, resolves their dependencies in batches, starts them in order, and ships a tiny logging + networking toolbox to monitor state.
 
 ## Features
-- Service lifecycle with `Compile` → `Start` → `Stop` → `OnFail`
+- Service lifecycle with `Compile(context)` → `Start` → `Stop` → `OnFail`
 - Dependency graph batching using `Depends` to control compile/start order
 - Optional auto-discovery via CollectionService tags or folders
 - Global network events for load progress and state changes
@@ -30,7 +30,7 @@ local engine = Atlas.Engine.New({
 engine:registerServicesIn(ReplicatedStorage:WaitForChild("Services")) -- walks descendants
 engine:registerTagged() -- uses serviceTag or override with engine:registerTagged("CustomTag")
 
-engine:compileRegistered() -- validates, batches, and runs Compile() for each service
+engine:compileRegistered() -- validates, batches, and runs Compile(context) for each service
 engine:startServices()     -- runs Start() in dependency order
 
 local example = engine:waitForService("ExampleService")
@@ -40,14 +40,20 @@ example:DoSomething()
 ## Service contract
 Each service module must return a table with these members:
 - `Depends` `{string}?` — names of other services required to compile/start first.
-- `Compile()` → `serviceInstance` — instantiate and return your service (must be a table with the same shape).
+- `Compile(context: ServiceCompileContext)` → `serviceInstance` — instantiate and return your service (must be a table with the same shape).
 - `Start(self, ...)` — run-time initialization; called after dependencies compile.
 - `Stop(self, ...)` — graceful shutdown.
 - `OnFail()` — optional fallback when any lifecycle step errors.
 
+**Compilation context** (passed to `Compile`):
+- `atlas`, `serviceName`, `side` (`Client` | `Server` | `Studio`), `env` (`dev` | `prod`)
+- `startTime`, `logger` (pre-namespaced for the service), `network`
+- helpers: `getService(name)` returns a ready dependency or `nil`, `hasService(name)` checks readiness without yielding
+
 Minimal typed service:
 ```luau
 local Atlas = require(game:GetService("ReplicatedStorage").Atlas)
+local Types = Atlas.Types
 
 local service = {}
 service.__index = service
@@ -56,8 +62,12 @@ service.Depends = { "DataService" }
 export type Service = typeof(setmetatable({} :: {
 }, {} :: typeof(service)))
 
-function service.Compile(): Service
+function service.Compile(context: Types.ServiceCompileContext): Service
     local self = setmetatable({}, service)
+
+    -- Example: context.logger:info("Compiling %s", context.serviceName)
+    -- local dataService = context.getService("DataService")
+
     return self
 end
 
