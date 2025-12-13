@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.png" alt="Banner" />
+</p>
+
 # Atlas
 
 Dependency-aware service loader for Roblox experiences. Atlas compiles services, resolves their dependencies in batches, starts them in order, and ships a tiny logging + networking toolbox to monitor state.
