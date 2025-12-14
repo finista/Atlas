@@ -99,6 +99,23 @@ return service
 - `tryGetService(name)` — returns the service table if ready, otherwise `nil` without yielding.
 - `stopService(name, cascade?)` — stops a running service and optionally stops dependents that list it in `Depends`.
 
+## Developer tools
+A simple developer console for service tracking (beta, may change in the future)
+Module available at `Atlas.Atlas.InbuiltServices.DevConsole`
+
+Minimal example of Atlas developer console installation
+(Make sure that its registered on both **the server and the client**)
+```luau
+local Atlas = require(game.ReplicatedStorage:WaitForChild("Atlas"))
+local engine = Atlas.Engine.New()
+
+-- Use this to register the DevConsole Service
+engine:loadServiceModule(Atlas.InbuiltServices.DevConsole)
+
+engine:compileRegistered()
+engine:startServices()
+```
+
 ## Networking helper
 Available as `Atlas.Networking` (returns a singleton per environment).
 ```luau
