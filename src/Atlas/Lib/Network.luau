@@ -36,6 +36,7 @@ local constants = {
 	NETWORK_QUEUE_LIFETIME = 20,
 }
 
+local networkCreated = false
 local networkInstance = nil
 
 local network = {}
@@ -65,7 +66,7 @@ function network.GetOrCreateNetworkFolder()
 		return replicatedStorage:WaitForChild("AtlasNetwork")
 	end
 
-	if not _G._network_folder_created then
+	if not networkCreated then
 		local networkFolder = Instance.new("Folder")
 		local serverFolder = Instance.new("Folder")
 		local clientFolder = Instance.new("Folder")
@@ -79,7 +80,7 @@ function network.GetOrCreateNetworkFolder()
 		networkFolder.Name = "AtlasNetwork"
 		networkFolder.Parent = replicatedStorage
 
-		_G._network_folder_created = true
+		networkCreated = true
 	end
 
 	return replicatedStorage:WaitForChild("AtlasNetwork")
@@ -129,7 +130,6 @@ function network.BindInstance(instance: any, callback: Callback, environment: En
 	-- Dispatch table mapping instance types to their binding logic
 	local binders: { [string]: (Instance, Callback, EnvironmentType) -> (any) } = {
 		BindableFunction = function(inst, cb)
-			assert(not (inst :: BindableFunction).OnInvoke, "BindableFunction can only have one connection.");
 			(inst :: BindableFunction).OnInvoke = cb
 			return nil
 		end,
@@ -279,7 +279,7 @@ end
 ]=]
 function network.BindToNetwork(self: Network, name: string, callback: Callback): RBXScriptConnection?
 	local instance = self:GetInstance(name, function()
-		logger:warn("[NETWORK]: Cannot find network %s, added to queue.", name)
+		logger:warn("Cannot find network %s, added to queue.", name)
 
 		local index = #self.queue + 1
 		self.queue[index] = {
@@ -310,7 +310,7 @@ end
 function network.DispatchNetwork(self: Network, name: string, ...: any?): any?
 	local args = { ... }
 	local instance = self:GetInstance(name, function()
-		logger:warn("[NETWORK]: Cannot find network %s, added to queue.", name)
+		logger:warn("Cannot find network %s, added to queue.", name)
 
 		local index = #self.queue + 1
 		self.queue[index] = {
@@ -362,7 +362,7 @@ function network.CheckQueue(self: Network, name: string)
 				self[obj.method](self, obj.name, table.unpack(obj.meta))
 				self.queue[i] = nil
 
-				logger:debug("[NETWORK]: Queue resolved: %s(%s, ...)", obj.method, obj.name)
+				logger:debug("Queue resolved: %s(%s, ...)", obj.method, obj.name)
 				task.wait(0.05)
 			end
 		end

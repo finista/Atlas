@@ -11,5 +11,5 @@ return {
 	Networking = require(lib:WaitForChild("Network")),
 	Logging = require(lib:WaitForChild("Logger")),
 	Lib = lib,
-	InbuiltServices = inbuiltServices
+	InbuiltServices = require(inbuiltServices:WaitForChild("index"))
 }

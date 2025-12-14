@@ -11,125 +11,140 @@ service.Depends = {}
 local startTime = os.clock()
 
 function service._hasAccess(self, player: Player)
-    return self.env == "Studio" or game.CreatorId == player.UserId
+	return self.env == "Studio" or game.CreatorId == player.UserId
 end
 
 function service.Compile(context)
 	local self = setmetatable({}, service)
 
-    if context.side ~= "Client" then
-        network:RegisterNetwork("remoteEvent", "atlas_dev:ping")
-        network:RegisterNetwork("remoteEvent", "atlas_dev:service_action")
+	self.env = context.side
+	self.branch = context.env
+	self.network_prefix = if context.side ~= "Client" then "atlas_dev" else "atlas_dev_local"
 
-        network:RegisterNetwork("remoteFunction", "atlas_dev:get_service_data")
-        network:RegisterNetwork("remoteFunction", "atlas_dev:get_atlas_data")
+	if context.side ~= "Client" then
+		network:RegisterNetwork("remoteFunction", "atlas_dev:get_service_data")
+		network:RegisterNetwork("remoteFunction", "atlas_dev:get_atlas_data")
+
+		network:RegisterNetwork("remoteEvent", "atlas_dev:ping")
+		network:RegisterNetwork("remoteEvent", "atlas_dev:service_action")
+    else
+		network:RegisterNetwork("bindableFunction", "atlas_dev_local:get_service_data")
+		network:RegisterNetwork("bindableFunction", "atlas_dev_local:get_atlas_data")
+
+		network:RegisterNetwork("bindableEvent", "atlas_dev_local:service_action")
     end
-
-    self.env = context.side
-    self.branch = context.env
 
 	return self
 end
 
 function service.Start(self)
-    if self.env ~= "Client" then
-        self.ping_connection = network:BindToNetwork("atlas_dev:ping", function(player, time)
-            network:DispatchNetwork("atlas_dev:ping", player, time)
-        end)
+	if self.env ~= "Client" then
+		self.ping_connection = network:BindToNetwork("atlas_dev:ping", function(player, time)
+			network:DispatchNetwork("atlas_dev:ping", player, time)
+		end)
+	else
+		local loader = require(script.Parent:WaitForChild("ConsoleLoader"))
+		local player = game:GetService("Players").LocalPlayer
+		local console = script.Parent:WaitForChild("AtlasConsole"):Clone()
 
-        self.atlas_data_connection = network:BindToNetwork("atlas_dev:get_atlas_data", function()
-            local seconds = os.clock() - startTime
+		loader(console)
+		console.Parent = player.PlayerGui
+		self.console = console
+	end
 
-            local hours = math.floor(seconds / 3600)
-            local minutes = math.floor((seconds % 3600) / 60)
-            local secs = math.floor(seconds % 60)
+	self.atlas_data_connection = network:BindToNetwork(`{self.network_prefix}:get_atlas_data`, function()
+		local seconds = os.clock() - startTime
 
-            return {
-                uptime = {
-                    hours = hours,
-                    minutes = minutes,
-                    secs = secs
-                };
+		local hours = math.floor(seconds / 3600)
+		local minutes = math.floor((seconds % 3600) / 60)
+		local secs = math.floor(seconds % 60)
 
-                state = atlas.phase;
-                branch = self.branch;
-            }
-        end)
-    
-        self.service_data_connection = network:BindToNetwork("atlas_dev:get_service_data", function(player: Player)
-            local result = {
-                hasAccess = self:_hasAccess(player),
-                services = {},
-            }
+		return {
+			uptime = {
+				hours = hours,
+				minutes = minutes,
+				secs = secs,
+			},
 
-            for serviceName, data in pairs(atlas._services) do
-                table.insert(result.services, {
-                    name = serviceName,
-                    state = data.state,
-                })
-            end
-    
-            return result
-        end)
+			state = atlas.phase,
+			branch = self.branch,
+		}
+	end)
 
-        self.service_action_connnection = network:BindToNetwork(
-            "atlas_dev:service_action", 
-            function(player: Player, type: string, serviceName: string)
-                if not self:_hasAccess(player) then
-                    return
-                end
+	self.service_data_connection = network:BindToNetwork(
+		`{self.network_prefix}:get_service_data`,
+		function(player: Player)
+			local result = {
+				hasAccess = if self.env == "Client" then true else self:_hasAccess(player),
+				services = {},
+			}
 
-                local serviceData = atlas._services[serviceName]
-                if not service then
-                    return
-                end
+			for serviceName, data in pairs(atlas._services) do
+				table.insert(result.services, {
+					name = serviceName,
+					state = data.state,
+				})
+			end
 
-                if type == "toggle" then
-                    if serviceData.state == "running" then
-                        atlas:stopService(serviceName, false)
-                    elseif serviceData.state == "stopped" then
-                        atlas:startService(serviceName)
-                    end
-                elseif type == "restart" then
-                    atlas:restartService(serviceName, true)
-                end 
-            end
-        )
-    else
-        local loader = require(script.Parent:WaitForChild("ConsoleLoader"))
-        local player = game:GetService("Players").LocalPlayer
-        local console = script.Parent:WaitForChild("AtlasConsole"):Clone()
+			return result
+		end
+	)
 
-        loader(console)
-        console.Parent = player.PlayerGui
-        self.console = console
-    end
+	self.service_action_connnection = network:BindToNetwork(
+		`{self.network_prefix}:service_action`,
+		function(player: Player, type: string, serviceName: string)
+			if typeof(player) == "string" and self.env == "Client" then
+				serviceName = type
+				type = player
+				player = game:GetService("Players").LocalPlayer
+			end
+
+			if not self:_hasAccess(player) then
+				return
+			end
+
+			local serviceData = atlas._services[serviceName]
+			if not service then
+				return
+			end
+
+			if type == "toggle" then
+				if serviceData.state == "running" then
+					atlas:stopService(serviceName, false)
+				elseif serviceData.state == "stopped" then
+					atlas:startService(serviceName)
+				end
+			elseif type == "restart" then
+				atlas:restartService(serviceName, true)
+			end
+		end
+	)
 end
 
 function service.Stop(self)
-    if self.console then
-        self.console:Destroy()
-    end
+	if self.console then
+		self.console:Destroy()
+	end
 
-    if self.ping_connection then
-        self.ping_connection:Disconnect()
-    end
+	if self.ping_connection then
+		self.ping_connection:Disconnect()
+	end
 
-    if self.atlas_data_connection then
-        self.atlas_data_connection:Disconnect()
-    end
+	if self.atlas_data_connection then
+		self.atlas_data_connection:Disconnect()
+	end
 
-    if self.service_data_connection then
-        self.service_data_connection:Disconnect()
-    end
+	if self.service_data_connection then
+		self.service_data_connection:Disconnect()
+	end
 
-    if self.service_action_connnection then
-        self.service_action_connnection:Disconnect()
-    end
+	if self.service_action_connnection then
+		self.service_action_connnection:Disconnect()
+	end
 end
 
 function service.OnFail()
-    logger:warn("Atlas DevConsole has experienced an issue while loading, check console for more errors")
+	logger:warn("Atlas DevConsole has experienced an issue while loading, check console for more errors")
 end
 
 return service
