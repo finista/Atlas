@@ -5,23 +5,14 @@ A network manager for client/server.
 An easier way to handle event bus and replication by minimizing the needs to manually create remote events.
 ]]
 
-export type EnvironmentType = "Client" | "Server"
-export type NetworkType = "remoteEvent" | "remoteFunction" | "bindableFunction" | "bindableEvent" | "unreliableRemoteEvent"
-export type Callback = (...any) -> ...any
-
-export type QueueObject = {
-	name: string,
-	method: "BindToNetwork" | "DispatchNetwork",
-	meta: { any },
-	autoDeleteThread: thread,
-}
+local types = require(script.Parent.Parent.Types.Network)
 
 local runService = game:GetService("RunService")
 local replicatedStorage = game:GetService("ReplicatedStorage")
 
 local logger = require(script.Parent:WaitForChild("Logger")):For("Atlas.Network")
 
-local NETWORK_TYPE_TO_INSTANCE: { [NetworkType]: string } = {
+local NETWORK_TYPE_TO_INSTANCE: { [types.NetworkType]: string } = {
 	remoteEvent = "RemoteEvent",
 	remoteFunction = "RemoteFunction",
 	bindableFunction = "BindableFunction",
@@ -30,7 +21,7 @@ local NETWORK_TYPE_TO_INSTANCE: { [NetworkType]: string } = {
 }
 
 local SAME_ENV_ONLY_INSTANCES = { "BindableFunction", "BindableEvent" }
-local SERVER_ONLY_NETWORKS: { NetworkType } = { "remoteEvent", "remoteFunction", "unreliableRemoteEvent" }
+local SERVER_ONLY_NETWORKS: { types.NetworkType } = { "remoteEvent", "remoteFunction", "unreliableRemoteEvent" }
 
 local constants = {
 	NETWORK_QUEUE_LIFETIME = 20,
@@ -44,8 +35,8 @@ network.__index = network
 
 export type Network = typeof(setmetatable(
 	{} :: {
-		queue: { QueueObject },
-		environment: EnvironmentType,
+		queue: { types.QueueObject },
+		environment: types.EnvironmentType,
 		networkFolder: Folder,
 		clientFolder: Folder,
 		serverFolder: Folder,
@@ -124,11 +115,15 @@ end
 	@param environment EnvironmentType -- Whether binding from Client or Server.
 	@return RBXScriptConnection? -- A connection object, if applicable.
 ]=]
-function network.BindInstance(instance: any, callback: Callback, environment: EnvironmentType): RBXScriptConnection?
+function network.BindInstance(
+	instance: any,
+	callback: types.Callback,
+	environment: types.EnvironmentType
+): RBXScriptConnection?
 	local instanceType = instance.ClassName :: string
 
 	-- Dispatch table mapping instance types to their binding logic
-	local binders: { [string]: (Instance, Callback, EnvironmentType) -> (any) } = {
+	local binders: { [string]: types.Binder } = {
 		BindableFunction = function(inst, cb)
 			(inst :: BindableFunction).OnInvoke = cb
 			return nil
@@ -173,12 +168,12 @@ end
 	@param ... any -- Extra arguments to pass.
 	@return any? -- Return value if the call yields one, otherwise nil.
 ]=]
-function network.CallInstance(instance: Instance, environment: EnvironmentType, ...: any): any?
+function network.CallInstance(instance: Instance, environment: types.EnvironmentType, ...: any): any?
 	local instanceType = instance.ClassName :: string
 	local args = { ... }
 
 	-- Dispatch table for invoking/firing instances
-	local callers: { [string]: (Instance, EnvironmentType, { any }) -> () } = {
+	local callers: { [string]: types.Caller } = {
 		BindableFunction = function(inst, _, callArgs)
 			return (inst :: BindableFunction):Invoke(unpack(callArgs))
 		end,
@@ -247,8 +242,8 @@ end
 	@param name string -- The name of the instance.
 	@return ()
 ]=]
-function network.RegisterNetwork(self: Network, networkType: NetworkType, name: string)
-	local instanceType = NETWORK_TYPE_TO_INSTANCE[networkType :: NetworkType]
+function network.RegisterNetwork(self: Network, networkType: types.NetworkType, name: string)
+	local instanceType = NETWORK_TYPE_TO_INSTANCE[networkType :: types.NetworkType]
 	assert(instanceType, `{networkType} is not a valid network type.`)
 
 	local target: Folder
@@ -277,7 +272,7 @@ end
 	@param callback Callback -- The callback to run when invoked.
 	@return RBXScriptConnection? -- Connection if immediately bound, otherwise nil.
 ]=]
-function network.BindToNetwork(self: Network, name: string, callback: Callback): RBXScriptConnection?
+function network.BindToNetwork(self: Network, name: string, callback: types.Callback): RBXScriptConnection?
 	local instance = self:GetInstance(name, function()
 		logger:warn("Cannot find network %s, added to queue.", name)
 

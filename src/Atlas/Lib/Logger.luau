@@ -4,15 +4,15 @@
     A utility module used for better logging and log formatting
 ]]
 
-local utils = require(script.Parent.Parent.Utils)
+local types = require(script.Parent.Parent.Types.Logger)
+local defaults = require(script.Parent.Parent.Config.Defaults)
+local serializationUtils = require(script.Parent.Parent.Utils.Serialization)
 
 local Logger = {}
 Logger.__index = Logger
 
 -- Log levels
-export type LogLevel = "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL"
-
-local levels: { [LogLevel | string]: number } = {
+local levels: { [types.LogLevel | string]: number } = {
 	DEBUG = 1,
 	INFO = 2,
 	WARNING = 3,
@@ -21,9 +21,9 @@ local levels: { [LogLevel | string]: number } = {
 }
 
 local registry: { [string]: any } = {}
-local sinks: { (level: LogLevel, message: string, context: { [string]: any }?) -> () } = {}
+local sinks: {  } = {}
 
-local globalLevel: LogLevel = "INFO"
+local globalLevel: types.LogLevel = defaults.LOG_LEVEL
 
 local function formatContext(ctx: { [string]: any }?): string
 	if not ctx then
@@ -31,7 +31,7 @@ local function formatContext(ctx: { [string]: any }?): string
 	end
 	local parts = {}
 	for k, v in pairs(ctx) do
-		table.insert(parts, string.format("%s=%s", tostring(k), utils.serializeImpl(v)))
+		table.insert(parts, string.format("%s=%s", tostring(k), serializationUtils.serializeImpl(v)))
 	end
 	return " | " .. table.concat(parts, " ")
 end

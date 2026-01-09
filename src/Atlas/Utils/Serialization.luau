@@ -1,21 +1,12 @@
-local constants = require(script.Parent.Constants)
+local defaults = require(script.Parent.Parent.Config.Defaults)
 local utils = {}
 
 --[=[
-Counts the amount of keys in a dict
-@param tbl {[any]: any} -- Table (Dict)
-@return number -- Amount of keys
-]=]
-function utils.countKeys(tbl: {[any]: any}): number
-    local n = 0
-    for _ in pairs(tbl) do
-        n += 1
-    end
-    return n
-end
-
---[=[
     Serializes any given value into a readable code
+    @param value any -- Value to serialize
+    @param depth number? -- Recursion tracker (Do not touch)
+    @param visited { [any]: boolean }? -- Visited tracker (Do not touch)
+    @return string -- String interpretation of the given value
 ]=]
 function utils.serializeImpl(
 	value: any,
@@ -62,7 +53,7 @@ function utils.serializeImpl(
 		end
 		visited[value] = true
 
-		if depth >= constants.SERIALIZER_MAX_DEPTH then
+		if depth >= defaults.SERIALIZER_MAX_DEPTH then
 			return "{ ... }"
 		end
 
@@ -78,7 +69,7 @@ function utils.serializeImpl(
 			local extra = (#parts > 0) and 2 or 0
 			local nextCount = charCount + #entry + extra
 
-			if nextCount > constants.SERIALIZER_MAX_CHARS then
+			if nextCount > defaults.SERIALIZER_MAX_CHARS then
 				table.insert(parts, "...")
 				break
 			end

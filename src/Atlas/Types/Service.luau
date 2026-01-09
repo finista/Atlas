@@ -1,23 +1,13 @@
-local logger = require(script.Parent.Lib.Logger)
+local generic = require(script.Parent.Generic)
 
-export type AtlasPhase = "Boot" | "Loading" | "Running" | "Stopping" | "Stopped"
 export type ServiceState = "registered" | "loading" | "ready" | "starting" | "running" | "failed" | "stopped" | "stopping"
-export type Environment = "dev" | "prod"
-export type Side = "Client" | "Server" | "Studio"
-
-export type AtlasConfig = {
-	environment: Environment?,
-	serviceTag: string?,
-	maxLoadTime: number?,
-	logLevel: logger.LogLevel?,
-}
 
 export type ServiceCompileContext = {
 	atlas: any,
 	serviceName: string,
 
-	side: Side,
-	env: Environment,
+	side: generic.Side,
+	env: generic.Environment,
 
 	startTime: number,
 	logger: any,
