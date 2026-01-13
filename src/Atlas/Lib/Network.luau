@@ -347,6 +347,10 @@ function network.CheckQueue(self: Network, name: string)
 		end
 	end
 
+	--[=[
+		Resolves queued network actions by indices.
+		@param indices { number } -- Queue indices to process.
+	]=]
 	local function process(indices)
 		for n = #indices, 1, -1 do
 			local i = indices[n]

@@ -16,6 +16,11 @@ local stateColorMap = {
 }
 
 
+--[=[
+	Autosizes a label based on its text width.
+	@param label TextLabel -- Label to resize.
+	@param paddingX number? -- Horizontal padding.
+]=]
 local function autosizeX(label: TextLabel, paddingX: number?)
 	paddingX = paddingX or 8
     
@@ -25,6 +30,13 @@ local function autosizeX(label: TextLabel, paddingX: number?)
 	label.Size = UDim2.fromOffset(textSize.X + (paddingX or 0) * 2, label.AbsoluteSize.Y)
 end
 
+--[=[
+	Creates a service tracker page controller.
+	@param atlasDataNetwork string -- Network name for atlas data.
+	@param atlasServiceNetwork string -- Network name for service data.
+	@param serviceActionNetwork string -- Network name for service actions.
+	@return table
+]=]
 return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceActionNetwork: string)
     local isOpen = false
     local displayedServices: { [string]: {
@@ -32,6 +44,10 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
         frame: any,
     } } = {}
 
+	--[=[
+		Fetches and updates server stats UI.
+		@param page Instance -- Page root.
+	]=]
     local function updateServerStats(page)
 		local serverData = network:DispatchNetwork(atlasDataNetwork)
 		if not serverData then
@@ -44,6 +60,10 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
 		page:WaitForChild("AtlasPhase").Text = serverData.state
 	end
 
+	--[=[
+		Fetches and updates service list UI.
+		@param page Instance -- Page root.
+	]=]
 	local function updateServices(page)
 		local servicesRoot = page:WaitForChild("Services")
 		local serviceTemplate = servicesRoot:WaitForChild("ServiceTemplate")
@@ -60,6 +80,11 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
 
 		local exists = {}
 
+		--[=[
+			Determines whether action buttons should be shown.
+			@param state string -- Service state.
+			@return boolean
+		]=]
 		local function shouldShowActions(state: string): boolean
 			local _states = {
 				stopped = true,
@@ -69,6 +94,11 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
 			return (_states[state] or false) and hasAccess
 		end
 
+		--[=[
+			Updates a service row UI to match state.
+			@param frame Instance -- Service row frame.
+			@param state string -- Service state.
+		]=]
 		local function updateFrame(frame, state)
 			frame.ServiceState.Text = state
 			frame.ServiceState.BackgroundColor3 = stateColorMap[state]
@@ -127,6 +157,11 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
 	end
 
 	return {
+		--[=[
+			Initializes the page content and handlers.
+			@param page Instance -- Page root.
+			@param controller any -- Page controller.
+		]=]
 		onLoad = function(page, controller)
 			page.Header.CloseBtn.MouseButton1Click:Connect(function()
 				controller:SetPage(nil)
@@ -135,6 +170,10 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
 			pingTracker(page:WaitForChild("Ping"), page:WaitForChild("PingIcon"))
 		end,
 
+		--[=[
+			Starts periodic updates when the page opens.
+			@param page Instance -- Page root.
+		]=]
 		onOpen = function(page)
 			isOpen = true
 
@@ -146,6 +185,9 @@ return function(atlasDataNetwork: string, atlasServiceNetwork: string, serviceAc
 			end)
 		end,
 
+		--[=[
+			Stops periodic updates when the page closes.
+		]=]
 		onClose = function()
 			isOpen = false
 		end,

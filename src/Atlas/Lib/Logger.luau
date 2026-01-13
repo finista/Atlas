@@ -25,6 +25,11 @@ local sinks: {  } = {}
 
 local globalLevel: types.LogLevel = defaults.LOG_LEVEL
 
+--[=[
+	Formats a context table into a log suffix string.
+	@param ctx { [string]: any }? -- Optional context values.
+	@return string
+]=]
 local function formatContext(ctx: { [string]: any }?): string
 	if not ctx then
 		return ""
@@ -37,7 +42,13 @@ local function formatContext(ctx: { [string]: any }?): string
 end
 
 -- default sink (console)
-local function defaultSink(level: LogLevel, msg: string, context: { [string]: any }?)
+--[=[
+	Emits logs to the default console sink.
+	@param level LogLevel -- Log severity level.
+	@param msg string -- Formatted log message.
+	@param context { [string]: any }? -- Optional context values.
+]=]
+local function defaultSink(level: types.LogLevel, msg: string, context: { [string]: any }?)
 	local line = string.format("[%s] %s %s", level, msg, formatContext(context))
 	if level == "ERROR" or level == "CRITICAL" or level == "WARNING" then
 		warn(line)
@@ -50,7 +61,7 @@ table.insert(sinks, defaultSink)
 export type LoggerType = typeof(setmetatable(
 	{} :: {
 		name: string,
-		level: LogLevel,
+		level: types.LogLevel,
 	},
 	{} :: typeof(Logger)
 ))
@@ -83,7 +94,7 @@ end
     Updates the minimum level this logger emits.
     @param level LogLevel -- Threshold level for outgoing messages
 ]=]
-function Logger.setLevel(self: LoggerType, level: LogLevel)
+function Logger.setLevel(self: LoggerType, level: types.LogLevel)
 	self.level = level
 end
 
@@ -91,7 +102,7 @@ end
     Retrieves the currently configured level for this logger.
     @return LogLevel
 ]=]
-function Logger.getLevel(self: LoggerType): LogLevel
+function Logger.getLevel(self: LoggerType): types.LogLevel
 	return self.level
 end
 
@@ -99,7 +110,7 @@ end
     Sets the global logging level and applies it to every logger instance.
     @param level LogLevel -- Threshold shared across all loggers
 ]=]
-function Logger.setGlobalLevel(_: LoggerType, level: LogLevel)
+function Logger.setGlobalLevel(_: LoggerType, level: types.LogLevel)
 	if not levels[level] then
 		error(`{level} is not a valid log level.`)
 	end
@@ -116,7 +127,7 @@ end
     @param msg string -- Log message body
     @param context { [string]: any }? -- Optional structured context values
 ]=]
-function Logger._log(self: LoggerType, level: LogLevel, msg: string, context: { [string]: any }?, bypassLogLevel: boolean?)
+function Logger._log(self: LoggerType, level: types.LogLevel, msg: string, context: { [string]: any }?, bypassLogLevel: boolean?)
 	if bypassLogLevel ~= true and levels[level] < levels[self.level] then
 		return
 	end
@@ -187,7 +198,7 @@ end
     @param msg string -- Message to emit
     @param context { [string]: any }? -- Optional structured context values
 ]=]
-function Logger.log(self: LoggerType, level: LogLevel, msg: string, context: { [string]: any }?, bypassLogLevel: boolean?)
+function Logger.log(self: LoggerType, level: types.LogLevel, msg: string, context: { [string]: any }?, bypassLogLevel: boolean?)
 	self:_log(level, msg, context, bypassLogLevel)
 end
 
@@ -195,7 +206,7 @@ end
     Adds a sink that receives every emitted message.
     @param fn (LogLevel, string, { [string]: any }?) -> () -- Sink callback
 ]=]
-function Logger.addSink(_: LoggerType, fn: (LogLevel, string, { [string]: any }?) -> ())
+function Logger.addSink(_: LoggerType, fn: (types.LogLevel, string, { [string]: any }?) -> ())
 	table.insert(sinks, fn)
 end
 

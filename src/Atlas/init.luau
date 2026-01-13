@@ -1,15 +1,15 @@
--- Wrapper for module exports
-
 local lib = script:WaitForChild("Lib")
 local inbuiltServices = script:WaitForChild("InbuiltServices")
+local runtime = script:WaitForChild("Runtime")
+local config = script:WaitForChild("Config")
 
 return {
-	Engine = require(script:WaitForChild("Engine")),
+	Engine = require(runtime:WaitForChild("Engine")),
 	Types = require(script:WaitForChild("Types")),
-	Utils = require(script:WaitForChild("Utils")),
-	Constants = require(script:WaitForChild("Constants")),
+	Constants = require(config:WaitForChild("Constants")),
+	Defaults = require(config:WaitForChild("Defaults")),
 	Networking = require(lib:WaitForChild("Network")),
 	Logging = require(lib:WaitForChild("Logger")),
-	Lib = lib,
-	InbuiltServices = require(inbuiltServices:WaitForChild("index"))
+	InbuiltServices = require(inbuiltServices:WaitForChild("index")),
+	Lib = lib
 }

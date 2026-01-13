@@ -16,6 +16,12 @@ export type ClassType = typeof(setmetatable(
 	{} :: typeof(MenuButton)
 ))
 
+--[=[
+	Creates a menu button wrapper with hover/click transitions.
+	@param button Frame -- Target button frame.
+	@param onClick () -> () -- Click callback.
+	@return ClassType
+]=]
 function MenuButton.New(button: Frame, onClick: () -> ())
 	local self = setmetatable({}, MenuButton) :: ClassType
 

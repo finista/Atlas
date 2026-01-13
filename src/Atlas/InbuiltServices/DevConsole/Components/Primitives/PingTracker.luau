@@ -6,6 +6,11 @@ local pingIcons = {
     bad = "rbxassetid://123449457429503",
 }
 
+--[=[
+	Binds UI updates to ping network events.
+	@param pingText TextLabel -- Label to update with ping.
+	@param image ImageLabel -- Icon to update based on ping.
+]=]
 return function(pingText: TextLabel, image: ImageLabel)
     network:BindToNetwork("atlas_dev:ping", function(startTime)
         local rrt = (os.clock() - startTime) * 1000 -- ms

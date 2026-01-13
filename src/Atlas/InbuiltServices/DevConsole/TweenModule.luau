@@ -8,6 +8,11 @@ export type TweenConfig = {
 	EasingDirection: Enum.EasingDirection?,
 }
 
+--[=[
+	Builds TweenInfo from optional config.
+	@param config TweenConfig? -- Tween configuration overrides.
+	@return TweenInfo
+]=]
 local function createTweenInfo(config: TweenConfig?): TweenInfo
 	return TweenInfo.new(
 		config and config.Duration or 0.3,
