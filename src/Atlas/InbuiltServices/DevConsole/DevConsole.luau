@@ -1,4 +1,4 @@
-local atlas = require(script.Parent.Parent.Parent.Engine).Get()
+local atlas = require(script.Parent.Parent.Parent.Runtime.Engine).Get()
 local lib = script.Parent.Parent.Parent:WaitForChild("Lib")
 
 local logger = require(lib:WaitForChild("Logger")):For()
@@ -10,10 +10,20 @@ service.Depends = {}
 
 local startTime = os.clock()
 
+--[=[
+	Checks whether a player can access the dev console.
+	@param player Player -- Target player.
+	@return boolean
+]=]
 function service._hasAccess(self, player: Player)
 	return self.env == "Studio" or game.CreatorId == player.UserId
 end
 
+--[=[
+	Initializes service state and registers networks.
+	@param context any -- Service compile context.
+	@return any -- Service instance.
+]=]
 function service.Compile(context)
 	local self = setmetatable({}, service)
 
@@ -37,6 +47,9 @@ function service.Compile(context)
 	return self
 end
 
+--[=[
+	Starts the dev console service.
+]=]
 function service.Start(self)
 	if self.env ~= "Client" then
 		self.ping_connection = network:BindToNetwork("atlas_dev:ping", function(player, time)
@@ -66,7 +79,7 @@ function service.Start(self)
 				secs = secs,
 			},
 
-			state = atlas.phase,
+			state = atlas:getState(),
 			branch = self.branch,
 		}
 	end)
@@ -121,6 +134,9 @@ function service.Start(self)
 	)
 end
 
+--[=[
+	Stops the dev console service and disconnects events.
+]=]
 function service.Stop(self)
 	if self.console then
 		self.console:Destroy()
@@ -143,6 +159,9 @@ function service.Stop(self)
 	end
 end
 
+--[=[
+	Handles compile failures for the dev console service.
+]=]
 function service.OnFail()
 	logger:warn("Atlas DevConsole has experienced an issue while loading, check console for more errors")
 end

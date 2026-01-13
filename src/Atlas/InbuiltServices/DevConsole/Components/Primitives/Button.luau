@@ -14,10 +14,20 @@ export type ButtonType = typeof(setmetatable(
 	{} :: typeof(Button)
 ))
 
+--[=[
+	Sets the disabled state for the button wrapper.
+	@param disabled boolean -- Whether the button is disabled.
+]=]
 function Button.SetDisabled(self: ButtonType, disabled: boolean)
 	self.disabled = disabled
 end
 
+--[=[
+	Creates a button wrapper with hover/click behavior.
+	@param button ImageButton -- Target button instance.
+	@param onClick () -> () -- Click callback.
+	@return ButtonType
+]=]
 function Button.New(button: ImageButton, onClick: () -> ())
 	local self = setmetatable({}, Button) :: ButtonType
 

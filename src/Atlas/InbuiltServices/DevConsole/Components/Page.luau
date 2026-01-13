@@ -30,6 +30,11 @@ export type PageType = typeof(setmetatable(
 	{} :: typeof(Page)
 ))
 
+--[=[
+	Switches to a specific page by name.
+	@param name string? -- Target page name.
+	@param ignoreDebounce boolean? -- Bypass debounce when true.
+]=]
 function Page.SetPage(self: PageType, name: string?, ignoreDebounce: boolean?)
 	if self.currentPage == name then
 		logger:debug("Page %s is already open, skipping", name)
@@ -90,6 +95,9 @@ function Page.SetPage(self: PageType, name: string?, ignoreDebounce: boolean?)
 	self.db = false
 end
 
+--[=[
+	Loads page modules and binds them to frames.
+]=]
 function Page.LoadPages(self: PageType)
 	logger:debug("Loading debug menu pages")
 
@@ -118,6 +126,10 @@ function Page.LoadPages(self: PageType)
 	logger:debug("Finished loading pages")
 end
 
+--[=[
+	Shows or hides the menu with transitions.
+	@param isHidden boolean -- Whether the menu should be hidden.
+]=]
 function Page.ToggleHidden(self: PageType, isHidden: boolean)
 	if self.db or self.isHidden == isHidden then
 		return
@@ -152,6 +164,12 @@ function Page.ToggleHidden(self: PageType, isHidden: boolean)
 	end
 end
 
+--[=[
+	Creates a Page controller for the dev console UI.
+	@param pageFrame CanvasGroup -- Root frame for the menu.
+	@param defaultPage string -- Default page name.
+	@return PageType
+]=]
 function Page.New(pageFrame: CanvasGroup, defaultPage: string): PageType
 	local self = setmetatable({}, Page) :: PageType
 
